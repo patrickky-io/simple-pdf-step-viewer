@@ -13,35 +13,43 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 ICON = os.path.join(HERE, "icon.ico")
-APP_FILES = ["index.html", "styles.css", "app.js", "step-viewer.js", "inspect.js", "step-worker.js", "vendor"]
+APP_FILES = ["index.html", "styles.css", "app.js", "step-viewer.js", "inspect.js", "viewcube.js", "step-worker.js",
+             "manifest.webmanifest", "icons", "vendor"]
+VERSION = (1, 1, 0)
 
-
-def make_icon():
-    """Draw the app icon (a drawing sheet with a blue cube) at several sizes."""
-    from PIL import Image, ImageDraw
-
-    s = 8  # the design is 32x32 units; draw at 256 px
-    img = Image.new("RGBA", (32 * s, 32 * s), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    d.rounded_rectangle([3 * s, 2 * s, 21 * s, 26 * s], radius=3 * s, fill="#e5484d")
-    for y in (8, 12, 16):
-        d.rounded_rectangle([6 * s, y * s, 15 * s, y * s + s], radius=s // 2, fill="#ffffff")
-    pts = lambda *p: [(x * s, y * s) for x, y in p]
-    d.polygon(pts((20, 11), (29, 15.5), (20, 20), (11, 15.5)), fill="#8fb3ff")  # top
-    d.polygon(pts((11, 15.5), (20, 20), (20, 30), (11, 25.5)), fill="#1d4fc4")  # left
-    d.polygon(pts((20, 20), (29, 15.5), (29, 25.5), (20, 30)), fill="#2f6fed")  # right
-    img.save(ICON, sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+VERSION_INFO = """VSVersionInfo(
+  ffi=FixedFileInfo(filevers={v}, prodvers={v}, mask=0x3f, flags=0x0, OS=0x40004, fileType=0x1, subtype=0x0, date=(0, 0)),
+  kids=[
+    StringFileInfo([StringTable('040904B0', [
+      StringStruct('CompanyName', 'patrickky-io'),
+      StringStruct('FileDescription', 'Simple PDF STEP Viewer'),
+      StringStruct('FileVersion', '{s}'),
+      StringStruct('InternalName', 'SimplePdfStepViewer'),
+      StringStruct('OriginalFilename', 'SimplePdfStepViewer.exe'),
+      StringStruct('ProductName', 'Simple PDF STEP Viewer'),
+      StringStruct('ProductVersion', '{s}')])]),
+    VarFileInfo([VarStruct('Translation', [1033, 1200])])
+  ]
+)
+"""
 
 
 def main():
-    if not os.path.exists(ICON):
-        make_icon()
+    sys.path.insert(0, HERE)
+    import make_icons
+    make_icons.main()
+    build = os.path.join(ROOT, "build")
+    os.makedirs(build, exist_ok=True)
+    vfile = os.path.join(build, "version_info.txt")
+    with open(vfile, "w", encoding="utf-8") as f:
+        f.write(VERSION_INFO.format(v=VERSION + (0,), s=".".join(map(str, VERSION))))
     sep = os.pathsep
     args = [
         sys.executable, "-m", "PyInstaller",
         "--noconfirm", "--clean", "--onefile", "--windowed",
         "--name", "SimplePdfStepViewer",
         "--icon", ICON,
+        "--version-file", vfile,
         "--distpath", os.path.join(ROOT, "dist"),
         "--workpath", os.path.join(ROOT, "build"),
         "--specpath", os.path.join(ROOT, "build"),

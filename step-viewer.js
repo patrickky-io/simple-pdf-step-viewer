@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/three/OrbitControls.js';
 import { buildTopology, describe, measurePair, isSeam } from './inspect.js';
+import { ViewCube } from './viewcube.js';
 
 /* ======================================================================
    STEP parsing (runs in step-worker.js so the UI stays responsive)
@@ -273,9 +274,14 @@ export class StepViewer {
       }
     });
 
+    this.cube = new ViewCube({ host: host.parentElement, viewer: this });
+    this.cube.setVisible(false);
+
     new ResizeObserver(() => this.resize()).observe(host);
     this.resize();
   }
+
+  navTurntable() { return NAV_SCHEMES[this.nav].orbit === 'turntable'; }
 
   /* ---------- rendering ---------- */
   requestRender() {
@@ -284,6 +290,7 @@ export class StepViewer {
       this._raf = 0;
       this.renderer.render(this.scene, this.camera);
       this.updateOverlay();
+      if (this.model) this.cube.sync(this.camera, this.controls.target, this.upAxis);
     });
   }
 
@@ -308,6 +315,7 @@ export class StepViewer {
   setTheme(bg, dark) {
     this.renderer.setClearColor(new THREE.Color(bg));
     edgeMaterial.color.set(dark ? 0x0a0c0f : 0x1f2933);
+    this.cube.setTheme(dark);
     this.requestRender();
   }
 
@@ -324,6 +332,7 @@ export class StepViewer {
       this.model.group.removeFromParent();
     }
     this.model = model;
+    this.cube.setVisible(!!model);
     this.sel = [];
     this.hover = null;
     if (model) {
@@ -362,10 +371,44 @@ export class StepViewer {
     return this.upAxis === 'y' ? new THREE.Vector3(v[0], v[2], -v[1]) : new THREE.Vector3(v[0], v[1], v[2]);
   }
 
-  setView(name) {
+  setView(name, animate = false) {
     if (!this.model) return;
     const [dir, up] = VIEWS[name] || VIEWS.iso;
-    this.fitTo(this.toWorld(dir).normalize(), this.toWorld(up));
+    if (animate) this.lookFrom(this.toWorld(dir).normalize(), this.toWorld(up));
+    else this.fitTo(this.toWorld(dir).normalize(), this.toWorld(up));
+  }
+
+  /** Turn smoothly to look from direction `dir` (towards the model) with `up` pointing up, fitting the model. */
+  lookFrom(dir, up) {
+    if (!this.model) return;
+    const cam = this.camera;
+    const snap = () => ({
+      q: cam.quaternion.clone(), target: this.controls.target.clone(),
+      dist: cam.position.distanceTo(this.controls.target), half: this.halfHeight / cam.zoom,
+    });
+    const a = snap();
+    this.fitTo(dir.clone().normalize(), up.clone());
+    const b = snap();
+    cancelAnimationFrame(this._anim);
+    const t0 = performance.now(), D = 380;
+    const step = () => {
+      const k = Math.min(1, (performance.now() - t0) / D);
+      const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+      const q = a.q.clone().slerp(b.q, e);
+      const target = a.target.clone().lerp(b.target, e);
+      cam.quaternion.copy(q);
+      cam.up.set(0, 1, 0).applyQuaternion(q);
+      cam.position.copy(target).add(new THREE.Vector3(0, 0, 1).applyQuaternion(q).multiplyScalar(a.dist + (b.dist - a.dist) * e));
+      cam.zoom = 1;
+      this.halfHeight = a.half + (b.half - a.half) * e;
+      this.applyFrustum();
+      this.controls.target.copy(target);
+      cam.updateMatrixWorld();
+      this.requestRender();
+      if (k < 1) this._anim = requestAnimationFrame(step);
+      else this.controls.update();
+    };
+    step();
   }
 
   fit() {
@@ -453,7 +496,7 @@ export class StepViewer {
     const cur = this.camera.position.clone().sub(this.controls.target).normalize();
     const d = dir.clone().normalize();
     if (d.dot(cur) < 0) d.negate(); // look at the side that faces us
-    this.fitTo(d, this.camera.up.clone());
+    this.lookFrom(d, this.camera.up.clone());
   }
 
   centerOn(e) {

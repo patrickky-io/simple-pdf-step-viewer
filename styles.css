@@ -423,6 +423,16 @@ body.dim-pages .page canvas { filter: invert(.9) hue-rotate(180deg); }
 .step-info b { font-weight: 600; }
 .step-info .ax { color: var(--muted); margin-left: 6px; }
 .step-info .ax:first-child { margin-left: 0; }
+.view-cube { position: absolute; left: 6px; bottom: 40px; width: 116px; height: 116px; z-index: 4; }
+.view-cube canvas { display: block; cursor: grab; }
+.view-cube .vc-home {
+  position: absolute; left: 2px; top: 2px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px;
+  display: grid; place-items: center; background: color-mix(in srgb, var(--surface) 85%, transparent);
+  color: var(--muted); cursor: pointer; opacity: 0; transition: opacity .15s; z-index: 1;
+}
+.view-cube:hover .vc-home { opacity: 1; }
+.view-cube .vc-home:hover { color: var(--accent); }
+.view-cube .vc-home svg { width: 15px; height: 15px; }
 .measure-layer { position: absolute; inset: 0; pointer-events: none; z-index: 3; overflow: hidden; }
 .m-dot {
   position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%;

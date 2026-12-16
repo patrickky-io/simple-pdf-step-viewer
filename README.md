@@ -26,7 +26,15 @@ The viewer opens in its own window. Behind the scenes, a tiny web server runs th
 ### 1. Open a folder of drawings and models
 
 Click **Folder** (or press `Ctrl+Shift+O`) and pick a project folder. You can also drag files or folders
-anywhere into the window. Subfolders are included, so a `PDF/` + `STEP/` layout works too.
+anywhere into the window. **Subfolders are searched too** (up to 8 levels deep), and drawings and models
+are paired across them. So layouts like `Drawings/…` + `Models/…`, or `PDF/rev2/…` + `STEP/…`, just work.
+
+Drawings and models in separate folders also pair in two other cases:
+
+- **One at a time:** you open the drawings folder, then the models folder. A file joins the matching part from the other folder when there is exactly one.
+- **Together:** you drag both folders into the window at once.
+
+Hover over a part to see which subfolder each file came from.
 
 To try it out, open the [`examples/Demo project`](examples/Demo%20project) folder from this repository. It has
 five demo parts. One of them has a deliberate mistake for you to find.
@@ -51,6 +59,10 @@ and drag the divider to resize the two halves.
 
 - **Drawing:** continuous scroll or one page at a time (`S` / `P`); fit page, fit width or zoom (`Ctrl+wheel`); rotate (`R`); select and copy text. Click the half-moon button for inverted "dark drawings".
 - **Model:** use the standard views **Iso, Front, Back, Left, Right, Top, Bottom**, or `Ctrl+1` … `Ctrl+7` as in SolidWorks. They use a flat, non-perspective projection, so they line up with the drawing views. The bottom-left corner shows the overall size (X × Y × Z mm).
+- **Orientation cube:** the cube in the bottom-left corner turns with the model and shows the X / Y / Z axes.
+  - Click a **face** (FRONT, TOP, RIGHT…), an **edge** (45° views) or a **corner** (isometric views) to turn smoothly to that view.
+  - Drag the cube to orbit.
+  - The ⌂ button (it appears on hover) goes back to the home isometric view.
 
 ### 3. Measure with Inspect
 
@@ -90,6 +102,7 @@ Pick your style in the mouse menu under the view buttons. The `⇅` button next 
 
 In every style:
 
+- Click or drag the orientation cube to pick or turn the view.
 - Double-click the middle button to fit the model.
 - Double-click a point to rotate around it.
 - Use the arrow keys to rotate the model by 15° (`Shift`: 90°) while the mouse is over the model.
@@ -129,6 +142,7 @@ Marks and notes are remembered on this PC, so they're there when you reopen the 
 | `R` / `I` | Rotate drawing / invert drawing colours |
 | `F` / `0` / `E` | Fit model / iso view / edges on-off |
 | `Ctrl+1` … `Ctrl+7` | Front, back, left, right, top, bottom, iso |
+| Orientation cube | Click a face / edge / corner for that view, drag to orbit |
 | `Ctrl+8` | Look straight at the selected face (normal to) |
 | `M` / `Esc` | Inspect / clear selection |
 | `← → ↑ ↓` (mouse over model) | Rotate model 15° (`Shift`: 90°) |
@@ -160,9 +174,10 @@ The result is `dist\SimplePdfStepViewer.exe`. `examples\make_examples.py` regene
 
 - `index.html`, `styles.css`, `app.js`: tabs, pairing, review, PDF view ([pdf.js](https://mozilla.github.io/pdf.js/))
 - `step-viewer.js`: the 3D view ([three.js](https://threejs.org)), mouse styles, Inspect panel
+- `viewcube.js`: the orientation cube
 - `step-worker.js`: reads STEP / IGES in the background with OpenCascade ([occt-import-js](https://github.com/kovacsv/occt-import-js))
 - `inspect.js`: rebuilds faces, edges and corners from the STEP's B-rep faces, then recognises planes, cylinders, cones, spheres, lines, circles and arcs for measuring
-- `launcher.py`: the small local web server; `packaging/build_exe.py` bundles everything into one exe
+- `launcher.py`: the small local web server; `packaging/build_exe.py` bundles everything into one exe (icons from `packaging/make_icons.py`)
 
 Bundled libraries (in `vendor/`, all offline):
 

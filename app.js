@@ -93,9 +93,17 @@ function addFiles(list) {
   list.sort((a, b) => collator.compare(a.group, b.group) || collator.compare(partKey(a.file.name), partKey(b.file.name)) || collator.compare(a.path, b.path));
 
   let first = null, created = 0;
-  for (const { file, group } of list) {
+  for (const { file, group: g, path } of list) {
     const kind = kindOf(file.name);
-    const base = group + '\u0001' + partKey(file.name);
+    let group = g;
+    // The other half may have been opened from another folder (e.g. the drawings folder first,
+    // the models folder later): pair with it when there is exactly one such part.
+    const pk = partKey(file.name);
+    if (!items.some((i) => i.key === group + '\u0001' + pk)) {
+      const others = items.filter((i) => i.group !== group && i.key.split('\u0001')[1] === pk && !i[kind]);
+      if (others.length === 1) group = others[0].group;
+    }
+    const base = group + '\u0001' + pk;
     let key = base, it = null, n = 1, duplicate = false;
     // Same part name already has this kind of file? Either it's the same file (skip) or a variant (new part).
     for (;;) {
@@ -114,8 +122,8 @@ function addFiles(list) {
       created++;
     }
     it[kind] = kind === 'pdf'
-      ? { file, proxy: null, loading: null, error: null, numPages: 0, sizes: null, page: 1, frac: null, rotation: 0 }
-      : { file, model: null, loading: null, error: null };
+      ? { file, path, proxy: null, loading: null, error: null, numPages: 0, sizes: null, page: 1, frac: null, rotation: 0 }
+      : { file, path, model: null, loading: null, error: null };
     it.name = displayName(it);
     first ??= it;
   }
@@ -667,7 +675,7 @@ function kindsHtml(it) {
   return `<span class="kinds"><span class="kind pdf${it.pdf ? '' : ' missing'}" title="${esc(pdfT)}">PDF</span>` +
     `<span class="kind step${it.step ? '' : ' missing'}" title="${esc(stepT)}">3D</span></span>`;
 }
-const tooltip = (it) => [it.name, `Folder: ${it.group}`, `Drawing: ${it.pdf ? it.pdf.file.name : '—'}`, `Model: ${it.step ? it.step.file.name : '—'}`].join('\n');
+const tooltip = (it) => [it.name, `Folder: ${it.group}`, `Drawing: ${it.pdf ? it.pdf.path || it.pdf.file.name : '—'}`, `Model: ${it.step ? it.step.path || it.step.file.name : '—'}`].join('\n');
 
 const tabsEl = $('tabs');
 function renderTabs() {
@@ -831,8 +839,11 @@ document.addEventListener('drop', async (e) => {
   if (!entries.length) {
     for (const file of e.dataTransfer.files) out.push({ file, group: LOOSE_GROUP, path: file.name });
   }
+  // Several folders dropped together (e.g. "PDF" and "STEP") form one group, so they pair.
+  const dirs = entries.filter((en) => en.isDirectory);
+  const dropGroup = dirs.length > 1 ? dirs.map((en) => en.name).join(' + ') : null;
   for (const entry of entries) {
-    if (entry.isDirectory) await walkEntry(entry, '', entry.name, out, 0);
+    if (entry.isDirectory) await walkEntry(entry, dropGroup ? entry.name + '/' : '', dropGroup || entry.name, out, 0);
     else if (kindOf(entry.name)) out.push({ file: await entryFile(entry), group: LOOSE_GROUP, path: entry.name });
   }
   addFiles(out);
@@ -1125,7 +1136,7 @@ $('btnOk').onclick = () => setReview(active(), 'ok');
 $('btnIssue').onclick = () => setReview(active(), 'issue');
 $('btnNextUnchecked').onclick = nextUnchecked;
 
-document.querySelectorAll('.step-tools [data-view]').forEach((b) => { b.onclick = () => stepView.setView(b.dataset.view); });
+document.querySelectorAll('.step-tools [data-view]').forEach((b) => { b.onclick = () => stepView.setView(b.dataset.view, true); });
 $('btnFit').onclick = () => stepView.fit();
 $('btnEdges').onclick = toggleEdges;
 function toggleEdges() { settings.edges = !stepView.showEdges; saveSettings(); stepView.setEdges(settings.edges); updateToolbar(); }
@@ -1205,7 +1216,7 @@ document.addEventListener('keydown', (e) => {
     if (/^[1-8]$/.test(k) && active()?.step && effectiveView(active()) !== 'pdf' && !e.shiftKey) {
       e.preventDefault();
       if (k === '8') { if (!stepView.normalToSelection()) toast('Select a flat face, hole or circle first (Inspect)'); }
-      else stepView.setView(['front', 'back', 'left', 'right', 'top', 'bottom', 'iso'][+k - 1]);
+      else stepView.setView(['front', 'back', 'left', 'right', 'top', 'bottom', 'iso'][+k - 1], true);
       return;
     }
     if (active() && effectiveView(active()) !== '3d') {
@@ -1246,7 +1257,7 @@ document.addEventListener('keydown', (e) => {
     case 'f': case 'F': stepView.fit(); break;
     case 'e': case 'E': toggleEdges(); break;
     case 'm': case 'M': if (view !== 'pdf') setInspecting(!stepView.inspecting); break;
-    case '0': stepView.setView('iso'); break;
+    case '0': stepView.setView('iso', true); break;
     case 'ArrowUp': case 'ArrowDown':
       if (view === '3d' || (view === 'split' && overModel)) {
         e.preventDefault();
