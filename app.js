@@ -783,6 +783,8 @@ const mq = matchMedia('(prefers-color-scheme: dark)');
 function applyTheme() {
   const dark = settings.theme === 'dark' || (settings.theme === 'system' && mq.matches);
   html.dataset.theme = dark ? 'dark' : 'light';
+  // The app window's title bar takes this colour: match the tab bar.
+  document.querySelector('meta[name=theme-color]').content = getComputedStyle(html).getPropertyValue('--surface-2').trim() || (dark ? '#262a30' : '#eceef1');
   $('themeIcon').innerHTML = ICON[settings.theme];
   $('themeLabel').textContent = settings.theme[0].toUpperCase() + settings.theme.slice(1);
   stepView.setTheme(getComputedStyle(html).getPropertyValue('--model-bg').trim() || '#eef0f3', dark);

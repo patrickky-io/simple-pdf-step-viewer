@@ -8,7 +8,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <meta name="theme-color" content="#2f6fed">
+  <meta name="theme-color" content="#eceef1">
   <link rel="stylesheet" href="styles.css">
   <script>
     // Apply the saved theme before first paint to avoid a flash.
@@ -17,6 +17,8 @@
       try { t = JSON.parse(localStorage.getItem('spv.settings') || '{}').theme || 'system'; } catch (e) {}
       var dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      // The app window's title bar follows theme-color: match the tab bar.
+      document.querySelector('meta[name=theme-color]').content = dark ? '#262a30' : '#eceef1';
     })();
   </script>
   <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js" } }</script>
