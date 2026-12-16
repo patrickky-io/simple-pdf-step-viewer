@@ -1299,16 +1299,22 @@ function toast(msg) {
   toastTimer = setTimeout(() => { t.hidden = true; }, 2800);
 }
 
-// The launcher's local server shuts down when no viewer window has pinged it for a while.
+// The launcher's local server quits a few seconds after the last viewer window closes
+// (or when no window has pinged it for a while).
+const WINDOW_ID = Math.random().toString(36).slice(2);
 let pingFails = 0;
 async function ping() {
   try {
-    const r = await fetch('/__ping', { cache: 'no-store' });
+    const r = await fetch('/__ping?id=' + WINDOW_ID, { cache: 'no-store' });
     pingFails = r.ok ? 0 : pingFails + 1;
   } catch { pingFails++; }
   $('serverBanner').hidden = pingFails < 2;
 }
-if (location.protocol.startsWith('http')) { ping(); setInterval(ping, 5000); }
+if (location.protocol.startsWith('http')) {
+  ping();
+  setInterval(ping, 5000);
+  addEventListener('pagehide', () => navigator.sendBeacon('/__bye?id=' + WINDOW_ID));
+}
 
 applySidebar();
 applyTheme();

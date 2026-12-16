@@ -3,7 +3,7 @@ Simple PDF STEP Viewer launcher.
 
 Serves this folder on http://127.0.0.1:47321 (local only) and opens it in an
 Edge "app" window (no browser tabs/address bar). The server stops by itself
-a couple of minutes after the last viewer window is closed.
+a few seconds after the last viewer window is closed.
 
 Usage:  SimplePdfStepViewer.exe       (the packaged release), or
         pythonw launcher.py          (or double-click "Simple PDF STEP Viewer.cmd")
@@ -18,6 +18,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 import urllib.request
 import webbrowser
 
@@ -31,9 +32,18 @@ ROOT = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.abspath(__file_
 URL = f"http://{HOST}:{PORT}/"
 IDLE_SHUTDOWN_SECONDS = 150   # no ping from any window for this long -> exit
 STARTUP_GRACE_SECONDS = 90    # time allowed for the first window to appear
+CLOSE_GRACE_SECONDS = 5       # after the last window closes (time for a reload to come back)
 
 last_ping = time.time()
 got_ping = False
+windows = {}                  # open viewer windows: id -> last ping time
+last_close = 0.0
+lock = threading.Lock()
+
+
+def window_id(path):
+    q = urllib.parse.urlparse(path).query
+    return (urllib.parse.parse_qs(q).get("id") or [""])[0][:64]
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -58,13 +68,29 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         global last_ping, got_ping
         if self.path.startswith("/__ping"):
-            last_ping = time.time()
-            got_ping = True
+            with lock:
+                last_ping = time.time()
+                got_ping = True
+                wid = window_id(self.path)
+                if wid:
+                    windows[wid] = last_ping
             self.send_response(204)
             self.send_header("X-Simple-PDF-STEP-Viewer", "1")
             self.end_headers()
             return
         super().do_GET()
+
+    def do_POST(self):
+        # A window is closing (sent with navigator.sendBeacon on pagehide).
+        global last_close
+        if self.path.startswith("/__bye"):
+            with lock:
+                windows.pop(window_id(self.path), None)
+                last_close = time.time()
+            self.send_response(204)
+            self.end_headers()
+            return
+        self.send_error(405)
 
     def end_headers(self):
         # App files change rarely, but avoid stale copies after an update.
@@ -104,8 +130,15 @@ def open_window(use_browser=False):
 def watchdog(server):
     start = time.time()
     while True:
-        time.sleep(5)
+        time.sleep(1)
         now = time.time()
+        with lock:
+            for wid, seen in list(windows.items()):
+                if now - seen > IDLE_SHUTDOWN_SECONDS:  # a window that crashed without saying goodbye
+                    del windows[wid]
+            # Last window closed (and no reload came back): quit, so the exe can be replaced or rerun.
+            if got_ping and not windows and last_close and now - max(last_close, last_ping) > CLOSE_GRACE_SECONDS:
+                break
         if got_ping and now - last_ping > IDLE_SHUTDOWN_SECONDS:
             break
         if not got_ping and now - start > STARTUP_GRACE_SECONDS:

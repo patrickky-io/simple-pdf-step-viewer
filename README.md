@@ -21,7 +21,7 @@ and double-click it. Nothing needs to be installed; Windows 10/11 with Microsoft
 > [SignPath](CODE_SIGNING_POLICY.md); the warning fades as signed releases build up downloads.
 
 The viewer opens in its own window. Behind the scenes, a tiny web server runs that only this PC can reach
-(`http://127.0.0.1:47321`). It stops by itself a couple of minutes after you close the window.
+(`http://127.0.0.1:47321`). It stops by itself a few seconds after you close the last viewer window.
 
 ## Tutorial
 
