@@ -1,0 +1,9 @@
+# build output
+build/
+dist/
+*.spec
+__pycache__/
+.venv/
+.cadenv/
+# local test files
+_test/

@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.pdf binary
+*.step binary
+*.stp binary
+*.igs binary
+*.iges binary
+*.wasm binary
+*.png binary
+*.ico binary
