@@ -1,0 +1,107 @@
+# Builds SimplePdfStepViewer.exe on GitHub, signs it with SignPath (when set up) and,
+# for a version tag (v1.2.3), publishes it on the GitHub release.
+#
+# Signing turns on once the repository has:
+#   secret   SIGNPATH_API_TOKEN        (SignPath > your user > API token, submitter role)
+#   variable SIGNPATH_ORGANIZATION_ID  (SignPath > Organization > Settings)
+# See packaging/SIGNING.md.
+
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install build tools
+        run: python -m pip install -r packaging/requirements.txt
+
+      - name: Build the exe
+        env:
+          APP_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '0.0.0' }}
+        run: python packaging/build_exe.py
+
+      - name: Check the exe starts and serves the app
+        shell: pwsh
+        run: |
+          $p = Start-Process dist/SimplePdfStepViewer.exe -ArgumentList '--no-open','--port','47555' -PassThru
+          $ok = $false
+          foreach ($i in 1..30) {
+            Start-Sleep 1
+            try { $r = Invoke-WebRequest http://127.0.0.1:47555/index.html -UseBasicParsing; if ($r.StatusCode -eq 200) { $ok = $true; break } } catch {}
+          }
+          Get-Process SimplePdfStepViewer -ErrorAction SilentlyContinue | Stop-Process -Force
+          if (-not $ok) { throw 'The exe did not serve index.html' }
+
+      - name: Upload the unsigned exe
+        id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: SimplePdfStepViewer-unsigned
+          path: dist/SimplePdfStepViewer.exe
+          if-no-files-found: error
+
+  sign:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') && vars.SIGNPATH_ORGANIZATION_ID != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sign with SignPath
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: simple-pdf-step-viewer
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: initial
+          github-artifact-id: ${{ needs.build.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SimplePdfStepViewer-signed
+          path: signed/SimplePdfStepViewer.exe
+          if-no-files-found: error
+
+  release:
+    needs: [build, sign]
+    # Runs for tags; uses the signed exe when signing ran, otherwise the unsigned one.
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.build.result == 'success' && needs.sign.result != 'failure' && needs.sign.result != 'cancelled'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.sign.result == 'success' && 'SimplePdfStepViewer-signed' || 'SimplePdfStepViewer-unsigned' }}
+          path: out
+
+      - name: Checksum
+        run: cd out && sha256sum SimplePdfStepViewer.exe > SimplePdfStepViewer.exe.sha256 && cat SimplePdfStepViewer.exe.sha256
+
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            out/SimplePdfStepViewer.exe
+            out/SimplePdfStepViewer.exe.sha256
+          generate_release_notes: true
+          fail_on_unmatched_files: true

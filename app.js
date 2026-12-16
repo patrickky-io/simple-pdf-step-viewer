@@ -5,7 +5,7 @@ import { StepViewer, parseStepFile, buildModel, disposeModel, NAV_SCHEMES } from
    ====================================================================== */
 const pdfjsLib = window.pdfjsLib;
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdfjs/pdf.worker.min.js';
-const PDFJS_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/'; // only for rare CJK / non-embedded fonts
+const PDFJS_DATA = 'vendor/pdfjs/'; // font data for PDFs whose fonts are not embedded (bundled: works offline)
 const CSS_UNITS = 96 / 72;
 const MAX_LOADED_PDFS = 10;
 const MAX_LOADED_MODELS = 6;
@@ -239,8 +239,8 @@ function ensurePdf(it) {
         const data = new Uint8Array(await p.file.arrayBuffer());
         const task = pdfjsLib.getDocument({
           data, isEvalSupported: false,
-          cMapUrl: PDFJS_CDN + 'cmaps/', cMapPacked: true,
-          standardFontDataUrl: PDFJS_CDN + 'standard_fonts/',
+          cMapUrl: PDFJS_DATA + 'cmaps/', cMapPacked: true,
+          standardFontDataUrl: PDFJS_DATA + 'standard_fonts/',
         });
         task.onPassword = (update, reason) => {
           const pw = prompt(`"${p.file.name}" is password protected.${reason === 2 ? ' That password was wrong.' : ''}\nPassword:`);

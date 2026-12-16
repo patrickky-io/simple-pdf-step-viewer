@@ -15,8 +15,10 @@ review as a CSV. Everything runs locally and works offline. No files are uploade
 Get **`SimplePdfStepViewer.exe`** from the [latest release](https://github.com/patrickky-io/simple-pdf-step-viewer/releases/latest)
 and double-click it. Nothing needs to be installed; Windows 10/11 with Microsoft Edge (built in) is all it needs.
 
-> Windows SmartScreen may say *"Windows protected your PC"* the first time, because the exe is not
-> code-signed. Click **More info → Run anyway**.
+> Windows SmartScreen may say *"Windows protected your PC"* the first time, because the exe is new and
+> unknown to Windows. Click **More info → Run anyway**, or right-click the downloaded exe → **Properties** →
+> tick **Unblock** before starting it. Releases are being set up for free code signing through
+> [SignPath](CODE_SIGNING_POLICY.md); the warning fades as signed releases build up downloads.
 
 The viewer opens in its own window. Behind the scenes, a tiny web server runs that only this PC can reach
 (`http://127.0.0.1:47321`). It stops by itself a couple of minutes after you close the window.
@@ -181,6 +183,11 @@ The result is `dist\SimplePdfStepViewer.exe`. `examples\make_examples.py` regene
 
 Bundled libraries (in `vendor/`, all offline):
 
-- pdf.js 3.11 (Apache-2.0)
+- pdf.js 3.11 with its font data (Apache-2.0)
 - three.js r170 (MIT)
 - occt-import-js 0.0.23 (LGPL-2.1, OpenCascade)
+
+## License
+
+[MIT](LICENSE). The bundled libraries in `vendor/` keep their own licenses (see above).
+Code signing policy: [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).

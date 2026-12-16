@@ -3,7 +3,7 @@ Builds dist/SimplePdfStepViewer.exe: one file that contains the local server and
 every app file (pdf.js, three.js, OpenCascade WASM included).
 
     python -m venv .venv
-    .venv\\Scripts\\python -m pip install pyinstaller pillow
+    .venv\\Scripts\\python -m pip install -r packaging\\requirements.txt
     .venv\\Scripts\\python packaging\\build_exe.py
 """
 import os
@@ -15,7 +15,8 @@ ROOT = os.path.dirname(HERE)
 ICON = os.path.join(HERE, "icon.ico")
 APP_FILES = ["index.html", "styles.css", "app.js", "step-viewer.js", "inspect.js", "viewcube.js", "step-worker.js",
              "manifest.webmanifest", "icons", "vendor"]
-VERSION = (1, 1, 0)
+# The release workflow passes the tag (e.g. "v1.2.0") in APP_VERSION.
+VERSION = tuple(int(x) for x in os.environ.get("APP_VERSION", "1.1.0").lstrip("v").split(".")[:3])
 
 VERSION_INFO = """VSVersionInfo(
   ffi=FixedFileInfo(filevers={v}, prodvers={v}, mask=0x3f, flags=0x0, OS=0x40004, fileType=0x1, subtype=0x0, date=(0, 0)),

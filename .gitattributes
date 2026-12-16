@@ -8,3 +8,6 @@
 *.wasm binary
 *.png binary
 *.ico binary
+*.bcmap binary
+*.pfb binary
+*.ttf binary

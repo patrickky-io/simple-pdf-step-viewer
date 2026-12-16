@@ -47,6 +47,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         ".png": "image/png",
         ".ico": "image/x-icon",
         ".webmanifest": "application/manifest+json",
+        ".bcmap": "application/octet-stream",
+        ".pfb": "application/octet-stream",
+        ".ttf": "font/ttf",
     }
 
     def __init__(self, *args, **kwargs):

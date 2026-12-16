@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Paste this into SignPath > Project "simple-pdf-step-viewer" > Artifact configuration "initial".
+     The GitHub artifact is a zip that contains the exe; only the exe is signed. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="SimplePdfStepViewer.exe" product-name="Simple PDF STEP Viewer">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>
