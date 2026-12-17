@@ -13,6 +13,7 @@ Usage:  SimplePdfStepViewer.exe       (the packaged release), or
 """
 import http.server
 import os
+import select
 import shutil
 import subprocess
 import sys
@@ -39,6 +40,8 @@ got_ping = False
 windows = {}                  # open viewer windows: id -> last ping time
 last_close = 0.0
 wake_until = 0.0
+live = 0                      # open /__live connections, one per viewer window
+last_live_end = 0.0           # when the last of them closed (0: never had one)
 lock = threading.Lock()
 
 
@@ -79,7 +82,41 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_header("X-Simple-PDF-STEP-Viewer", "1")
             self.end_headers()
             return
+        if self.path.startswith("/__live"):
+            self.serve_live()
+            return
         super().do_GET()
+
+    def serve_live(self):
+        # Each window keeps this request open (EventSource). It stays open while the window
+        # exists, even when Edge pauses the timers of a window in the background, so the
+        # server never mistakes a hidden window for a closed one. It closes with the window.
+        global live, last_live_end
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        with lock:
+            live += 1
+        try:
+            self.wfile.write(b"retry: 2000\n\n")
+            self.wfile.flush()
+            sock = self.connection
+            while True:
+                readable, _, _ = select.select([sock], [], [], 20)
+                if readable:
+                    if not sock.recv(1024):
+                        break  # the window closed (or reloaded) the connection
+                else:
+                    self.wfile.write(b": keep-alive\n\n")
+                    self.wfile.flush()
+        except OSError:
+            pass
+        finally:
+            with lock:
+                live -= 1
+                if live == 0:
+                    last_live_end = time.time()
+            self.close_connection = True
 
     def do_POST(self):
         # A window is closing (sent with navigator.sendBeacon on pagehide).
@@ -146,6 +183,15 @@ def should_stop(now, started, last_tick):
                 last_ping = now
         if now < wake_until:
             return False
+        if live:
+            return False  # a window is open
+        if last_live_end:
+            # Every window's connection is gone. Quit quickly when the window said goodbye
+            # (closed normally; a reload reconnects within a second), else after a while.
+            quiet = now - max(last_live_end, last_ping, last_close)
+            said_bye = last_close >= last_live_end - 5
+            return quiet > (CLOSE_GRACE_SECONDS if said_bye else IDLE_SHUTDOWN_SECONDS)
+        # Windows from older versions without the live connection: go by their pings.
         for wid, seen in list(windows.items()):
             if now - seen > IDLE_SHUTDOWN_SECONDS:  # a window that crashed without saying goodbye
                 del windows[wid]

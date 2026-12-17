@@ -1395,7 +1395,7 @@ function toast(msg) {
 }
 
 // The launcher's local server quits a few seconds after the last viewer window closes
-// (or when no window has pinged it for a while).
+// (it knows a window is open from the window's /__live connection, and from its pings).
 const WINDOW_ID = Math.random().toString(36).slice(2);
 let pingFails = 0;
 async function ping() {
@@ -1406,6 +1406,11 @@ async function ping() {
   $('serverBanner').hidden = pingFails < 2;
 }
 if (location.protocol.startsWith('http')) {
+  // Open for as long as this window exists: tells the server the window is still there
+  // even when Edge pauses this window's timers while it is in the background.
+  if (window.EventSource) new EventSource('/__live?id=' + WINDOW_ID);
+  // Holding a lock keeps Edge from freezing the page while it's in the background.
+  navigator.locks?.request('spv-window-' + WINDOW_ID, () => new Promise(() => {}));
   ping();
   setInterval(ping, 5000);
   addEventListener('pagehide', () => navigator.sendBeacon('/__bye?id=' + WINDOW_ID));
