@@ -54,6 +54,10 @@ A part with only a drawing or only a model still opens. Its tab shows the missin
 
 ![A part whose model is missing: the 3D chip is crossed out](docs/screenshots/missing-model.png)
 
+**Changed a file?** Save it in your CAD program and switch back to the viewer: changed drawings and models
+are read again automatically. You can also click **Reload** (or press `F5`). Your page, zoom, 3D view and
+review marks stay. New files that you add to the folder appear when you open the folder again.
+
 ### 2. Check the drawing against the model
 
 Each tab is one part. Choose what to see with **Drawing / Split / Model** (keys `1` `2` `3`),
@@ -136,6 +140,7 @@ Marks and notes are remembered on this PC, so they're there when you reopen the 
 | `Alt+→` / `Alt+←` | Next / previous tab |
 | `Alt+W` | Close tab |
 | `Ctrl+B` | Collapse / expand part list |
+| `F5` / `Ctrl+R` | Reload changed drawings and models |
 | `1` / `2` / `3` | Drawing / split / model |
 | `C` / `X` / `N` | Mark OK / mark issue / next to check |
 | `← →` `PgUp` `PgDn` `Home` `End` | Drawing pages |

@@ -338,7 +338,12 @@ export class StepViewer {
     if (model) {
       this.scene.add(model.group);
       this.applyEdges();
-      if (model.view && model.view.upAxis === this.upAxis) this.setViewState(model.view);
+      const v = model.view;
+      if (v && v.upAxis === this.upAxis && v.refit) {
+        // Reloaded model of a different size: same direction, fitted to the new model.
+        this.fitTo(v.pos.clone().sub(v.target).normalize(), v.up.clone());
+        model.view = null;
+      } else if (v && v.upAxis === this.upAxis) this.setViewState(v);
       else this.setView('iso');
     }
     this.updateInfo();

@@ -93,7 +93,7 @@ function addFiles(list) {
   list.sort((a, b) => collator.compare(a.group, b.group) || collator.compare(partKey(a.file.name), partKey(b.file.name)) || collator.compare(a.path, b.path));
 
   let first = null, created = 0;
-  for (const { file, group: g, path } of list) {
+  for (const { file, group: g, path, src = null } of list) {
     const kind = kindOf(file.name);
     let group = g;
     // The other half may have been opened from another folder (e.g. the drawings folder first,
@@ -122,8 +122,8 @@ function addFiles(list) {
       created++;
     }
     it[kind] = kind === 'pdf'
-      ? { file, path, proxy: null, loading: null, error: null, numPages: 0, sizes: null, page: 1, frac: null, rotation: 0 }
-      : { file, path, model: null, loading: null, error: null };
+      ? { file, path, src, proxy: null, loading: null, error: null, numPages: 0, sizes: null, page: 1, frac: null, rotation: 0 }
+      : { file, path, src, model: null, loading: null, error: null, keepView: null };
     it.name = displayName(it);
     first ??= it;
   }
@@ -559,6 +559,14 @@ function ensureModel(it) {
         if (!items.includes(it) || it.step !== s) return null;
         if (!meshes.length) throw new Error('The file contains no solid geometry.');
         s.model = buildModel(meshes);
+        if (s.keepView) {
+          // Same camera after a reload; if the part's size or position changed a lot, refit in the same direction.
+          const a = s.keepView.box, b = s.model.box, V = a.min.constructor;
+          const d = Math.max(a.getSize(new V()).length(), b.getSize(new V()).length(), 1e-6);
+          const moved = a.min.distanceTo(b.min) + a.max.distanceTo(b.max);
+          s.model.view = { ...s.keepView, refit: moved > 0.15 * d };
+          s.keepView = null;
+        }
         s.error = null;
         touchModel(it);
       } catch (e) {
@@ -807,10 +815,78 @@ async function openFolder() {
 }
 async function walkHandle(dir, prefix, group, out, depth) {
   for await (const [name, h] of dir.entries()) {
-    if (h.kind === 'file') { if (kindOf(name)) out.push({ file: await h.getFile(), group, path: prefix + name }); }
+    if (h.kind === 'file') { if (kindOf(name)) out.push({ file: await h.getFile(), group, path: prefix + name, src: h }); }
     else if (depth < 8 && !name.startsWith('.')) await walkHandle(h, prefix + name + '/', group, out, depth + 1);
   }
 }
+
+async function openFiles() {
+  if (!window.showOpenFilePicker) { $('fileInput').click(); return; }
+  let handles;
+  try {
+    handles = await window.showOpenFilePicker({
+      id: 'spv-files', multiple: true,
+      types: [{ description: 'Drawings and 3D models', accept: { 'application/pdf': ['.pdf'], 'application/octet-stream': ['.step', '.stp', '.iges', '.igs'] } }],
+    });
+  } catch (e) { if (e.name !== 'AbortError') $('fileInput').click(); return; }
+  const out = [];
+  for (const h of handles) out.push({ file: await h.getFile(), group: LOOSE_GROUP, path: h.name, src: h });
+  addFiles(out);
+}
+
+/* ----------------------------------------------------------------------
+   Reload: read changed drawings and models again (F5)
+   ---------------------------------------------------------------------- */
+async function freshFile(rec) {
+  if (!rec.src) return undefined; // opened in a way that can't be read again
+  if (rec.src.getFile) return rec.src.getFile();
+  return entryFile(rec.src);
+}
+
+let reloading = false;
+async function reloadFiles(quiet = false) {
+  if (reloading || !items.length) return;
+  reloading = true;
+  const changed = [], missing = [];
+  let stale = 0;
+  try {
+    for (const it of [...items]) {
+      for (const kind of ['pdf', 'step']) {
+        const rec = it[kind];
+        if (!rec) continue;
+        let f;
+        try { f = await freshFile(rec); } catch { missing.push(rec.file.name); continue; }
+        if (f === undefined) { stale++; continue; }
+        if (sameFile(f, rec.file) && !rec.error) continue;
+        if (sameFile(f, rec.file) && quiet) continue; // don't retry broken files on every focus
+        rec.file = f;
+        rec.error = null;
+        if (kind === 'pdf') {
+          if (pv.item === it) savePdfPosition(it);
+          if (rec.proxy) { rec.proxy.destroy(); rec.proxy = null; }
+          rec.sizes = null; rec.numPages = 0;
+          if (pv.item === it) { pv.item = null; pv.built = false; pv.needsBuild = false; }
+        } else {
+          if (rec.model) {
+            if (stepView.model === rec.model) stepView.setModel(null); // keeps the camera in model.view
+            rec.keepView = rec.model.view ? { ...rec.model.view, box: rec.model.box.clone() } : null;
+            disposeModel(rec.model);
+            rec.model = null;
+            const i = modelLRU.indexOf(it);
+            if (i >= 0) modelLRU.splice(i, 1);
+          }
+        }
+        changed.push(f.name);
+      }
+    }
+  } finally { reloading = false; }
+  if (changed.length) { renderTabs(); renderSidebar(); showActive(); }
+  if (changed.length) toast(changed.length === 1 ? `Reloaded ${changed[0]}` : `Reloaded ${changed.length} changed files`);
+  else if (missing.length) toast(`Not found any more: ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? '…' : ''}`);
+  else if (!quiet) toast(stale ? 'No changes found. Some files were opened in a way that can\'t be re-read; open them again with Folder or drag & drop.' : 'No changes found.');
+}
+// Coming back to the window (e.g. after saving in the CAD program) picks up changes automatically.
+addEventListener('focus', () => { if (document.visibilityState === 'visible') reloadFiles(true); });
 
 $('fileInput').addEventListener('change', (e) => {
   addFiles([...e.target.files].map((file) => ({ file, group: LOOSE_GROUP, path: file.name })));
@@ -836,8 +912,24 @@ document.addEventListener('drop', async (e) => {
   if (!hasFiles(e)) return;
   e.preventDefault();
   document.body.classList.remove('dragging-files');
-  const entries = [...e.dataTransfer.items].map((i) => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  const dtItems = [...e.dataTransfer.items].filter((i) => i.kind === 'file');
+  // Handles must be requested during the drop event; they let Reload read the files again later.
+  const handlePromises = dtItems[0]?.getAsFileSystemHandle ? dtItems.map((i) => i.getAsFileSystemHandle().catch(() => null)) : null;
+  const entries = dtItems.map((i) => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
   const out = [];
+  if (handlePromises) {
+    const handles = (await Promise.all(handlePromises)).filter(Boolean);
+    if (handles.length) {
+      const dirsH = handles.filter((h) => h.kind === 'directory');
+      const groupH = dirsH.length > 1 ? dirsH.map((h) => h.name).join(' + ') : null;
+      for (const h of handles) {
+        if (h.kind === 'directory') await walkHandle(h, groupH ? h.name + '/' : '', groupH || h.name, out, 0);
+        else if (kindOf(h.name)) out.push({ file: await h.getFile(), group: LOOSE_GROUP, path: h.name, src: h });
+      }
+      addFiles(out);
+      return;
+    }
+  }
   if (!entries.length) {
     for (const file of e.dataTransfer.files) out.push({ file, group: LOOSE_GROUP, path: file.name });
   }
@@ -846,7 +938,7 @@ document.addEventListener('drop', async (e) => {
   const dropGroup = dirs.length > 1 ? dirs.map((en) => en.name).join(' + ') : null;
   for (const entry of entries) {
     if (entry.isDirectory) await walkEntry(entry, dropGroup ? entry.name + '/' : '', dropGroup || entry.name, out, 0);
-    else if (kindOf(entry.name)) out.push({ file: await entryFile(entry), group: LOOSE_GROUP, path: entry.name });
+    else if (kindOf(entry.name)) out.push({ file: await entryFile(entry), group: LOOSE_GROUP, path: entry.name, src: entry });
   }
   addFiles(out);
 });
@@ -857,7 +949,7 @@ async function walkEntry(dir, prefix, group, out, depth) {
     const batch = await new Promise((res, rej) => reader.readEntries(res, rej));
     if (!batch.length) break;
     for (const en of batch) {
-      if (en.isFile) { if (kindOf(en.name)) out.push({ file: await entryFile(en), group, path: prefix + en.name }); }
+      if (en.isFile) { if (kindOf(en.name)) out.push({ file: await entryFile(en), group, path: prefix + en.name, src: en }); }
       else if (depth < 8 && !en.name.startsWith('.')) await walkEntry(en, prefix + en.name + '/', group, out, depth + 1);
     }
   }
@@ -1099,7 +1191,8 @@ $('switcher').addEventListener('mousedown', (e) => { if (e.target === $('switche
 /* ======================================================================
    Toolbar & pane events
    ====================================================================== */
-$('btnOpenFiles').onclick = $('emptyOpenFiles').onclick = () => $('fileInput').click();
+$('btnOpenFiles').onclick = $('emptyOpenFiles').onclick = openFiles;
+$('btnReload').onclick = () => reloadFiles(false);
 $('btnOpenFolder').onclick = $('emptyOpenFolder').onclick = openFolder;
 $('btnSidebar').onclick = () => toggleSidebar();
 $('btnSwitcher').onclick = openSwitcher;
@@ -1208,10 +1301,12 @@ document.addEventListener('keydown', (e) => {
   const k = e.key;
   const ctrl = e.ctrlKey || e.metaKey;
   const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName);
+  if (k === 'F5') { e.preventDefault(); reloadFiles(false); return; } // reload changed files, not the page
 
   if (ctrl && !e.altKey) {
     const lk = k.toLowerCase();
-    if (lk === 'o') { e.preventDefault(); if (e.shiftKey) openFolder(); else $('fileInput').click(); return; }
+    if (lk === 'o') { e.preventDefault(); if (e.shiftKey) openFolder(); else openFiles(); return; }
+    if (lk === 'r' && !e.shiftKey) { e.preventDefault(); reloadFiles(false); return; }
     if (lk === 'k' || lk === 'p') { e.preventDefault(); openSwitcher(); return; }
     if (lk === 'b') { e.preventDefault(); toggleSidebar(); return; }
     // SolidWorks standard views: Ctrl+1 front … Ctrl+7 iso, Ctrl+8 normal to selection
@@ -1327,4 +1422,4 @@ renderSidebar();
 showActive();
 
 // Handy for debugging from the console.
-window.spv = { items, settings, reviews, stepView, addFiles };
+window.spv = { items, settings, reviews, stepView, addFiles, reloadFiles };
