@@ -38,6 +38,7 @@ last_ping = time.time()
 got_ping = False
 windows = {}                  # open viewer windows: id -> last ping time
 last_close = 0.0
+wake_until = 0.0
 lock = threading.Lock()
 
 
@@ -127,22 +128,47 @@ def open_window(use_browser=False):
         webbrowser.open(URL)
 
 
+SLEEP_GAP_SECONDS = 10        # the 1-second watchdog tick took this long: the PC was asleep
+WAKE_GRACE_SECONDS = 60       # after waking, time for the windows to check in again
+
+
+def should_stop(now, started, last_tick):
+    """One watchdog check (called about once a second). Returns True when the server should quit."""
+    global last_ping, last_close, wake_until
+    with lock:
+        if now - last_tick > SLEEP_GAP_SECONDS:
+            # The PC was asleep (or hibernating): the windows could not ping meanwhile.
+            # Treat them as still open and give them time to check in again.
+            wake_until = now + WAKE_GRACE_SECONDS
+            for wid in windows:
+                windows[wid] = now
+            if got_ping:
+                last_ping = now
+        if now < wake_until:
+            return False
+        for wid, seen in list(windows.items()):
+            if now - seen > IDLE_SHUTDOWN_SECONDS:  # a window that crashed without saying goodbye
+                del windows[wid]
+        # Last window closed (and no reload came back): quit, so the exe can be replaced or rerun.
+        if got_ping and not windows and last_close and now - max(last_close, last_ping) > CLOSE_GRACE_SECONDS:
+            return True
+        if got_ping and now - last_ping > IDLE_SHUTDOWN_SECONDS:
+            return True
+        if not got_ping and now - started > STARTUP_GRACE_SECONDS:
+            return True
+    return False
+
+
 def watchdog(server):
-    start = time.time()
+    started = last_tick = time.time()
     while True:
         time.sleep(1)
         now = time.time()
-        with lock:
-            for wid, seen in list(windows.items()):
-                if now - seen > IDLE_SHUTDOWN_SECONDS:  # a window that crashed without saying goodbye
-                    del windows[wid]
-            # Last window closed (and no reload came back): quit, so the exe can be replaced or rerun.
-            if got_ping and not windows and last_close and now - max(last_close, last_ping) > CLOSE_GRACE_SECONDS:
-                break
-        if got_ping and now - last_ping > IDLE_SHUTDOWN_SECONDS:
+        if should_stop(now, started, last_tick):
             break
-        if not got_ping and now - start > STARTUP_GRACE_SECONDS:
-            break
+        if now - last_tick > SLEEP_GAP_SECONDS:
+            started += now - last_tick  # don't count sleep against the startup grace either
+        last_tick = now
     server.shutdown()
 
 

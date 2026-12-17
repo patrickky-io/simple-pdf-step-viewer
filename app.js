@@ -1314,6 +1314,10 @@ if (location.protocol.startsWith('http')) {
   ping();
   setInterval(ping, 5000);
   addEventListener('pagehide', () => navigator.sendBeacon('/__bye?id=' + WINDOW_ID));
+  // Check in right away when the window comes back (e.g. after the PC wakes from sleep).
+  addEventListener('pageshow', ping);
+  addEventListener('focus', ping);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
 }
 
 applySidebar();
